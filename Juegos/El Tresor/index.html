@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El Tresor - Joc</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        .container {
+            text-align: center;
+        }
+
+        h1 {
+            color: white;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: linear-gradient(to bottom, #87ceeb, #90ee90);
+            border: 4px solid #333;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            margin: 20px auto;
+            overflow: hidden;
+        }
+
+        #player {
+            position: absolute;
+            width: 40px;
+            height: 50px;
+            background: #ff6b6b;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            transition: all 0.1s;
+        }
+
+        #treasure {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: gold;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 25px;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.8);
+            animation: treasure-pulse 1s infinite;
+        }
+
+        @keyframes treasure-pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.1);
+            }
+        }
+
+        #stats {
+            color: white;
+            font-size: 18px;
+            margin-top: 20px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        #distance {
+            font-size: 20px;
+            font-weight: bold;
+            margin: 10px 0;
+            color: #ffff00;
+        }
+
+        #message {
+            font-size: 16px;
+            margin-top: 10px;
+            color: #fff;
+            min-height: 20px;
+        }
+
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            z-index: 100;
+            border-radius: 10px;
+        }
+
+        #gameOverScreen.show {
+            display: flex;
+        }
+
+        #gameOverScreen h2 {
+            color: gold;
+            font-size: 3em;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 8px rgba(255, 215, 0, 0.8);
+        }
+
+        #gameOverScreen p {
+            color: white;
+            font-size: 1.5em;
+            margin: 10px 0;
+        }
+
+        #restartBtn {
+            margin-top: 30px;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        #restartBtn:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .instructions {
+            color: white;
+            margin-top: 15px;
+            font-size: 14px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🗺️ EL TRESOR 🗺️</h1>
+        
+        <div id="gameContainer">
+            <div id="player">🧑</div>
+            <div id="treasure">💎</div>
+            <div id="gameOverScreen">
+                <h2>¡VICTORIA!</h2>
+                <p id="victoryText"></p>
+                <button id="restartBtn">Jugar de Nou</button>
+            </div>
+        </div>
+
+        <div id="stats">
+            <p>Distància al tresor: <span id="distance">0</span> píxels</p>
+            <p id="message">Utilitza les fletxes per moure't i trobar el tresor!</p>
+        </div>
+
+        <div class="instructions">
+            <p>⬆️ ⬇️ ⬅️ ➡️ per moure't</p>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

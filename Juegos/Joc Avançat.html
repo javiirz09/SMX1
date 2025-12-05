@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Joc de curses</title>
+<style>
+  body {
+    margin: 0;
+    background: #333;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: Arial, sans-serif;
+    color: #fff;
+  }
+  canvas {
+    background: #555;
+    border: 4px solid #222;
+    border-radius: 6px;
+    display: block;
+  }
+  #hud {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 8px;
+    font-weight: bold;
+  }
+  button {
+    margin-top: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: none;
+    background-color: #ff7f50;
+    color: white;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div>
+  <div id="hud">
+    <div id="score">Puntuació: 0</div>
+  </div>
+  <canvas id="game" width="400" height="600"></canvas>
+  <div style="text-align:center">
+    <button id="restart" style="display:none">Reinicia</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const restartBtn = document.getElementById('restart');
+
+const W = canvas.width;
+const H = canvas.height;
+
+// Cotxe jugador
+const player = {
+  w: 40,
+  h: 70,
+  x: W/2 - 20,
+  y: H - 100,
+  speed: 6
+};
+
+// Obstacles
+let obstacles = [];
+let obstacleTimer = 0;
+let obstacleInterval = 60; // frames
+
+let score = 0;
+let gameOver = false;
+let speedMultiplier = 1;
+
+const keys = { left:false, right:false };
+
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft') keys.left=true;
+  if(e.key==='ArrowRight') keys.right=true;
+});
+window.addEventListener('keyup', e=>{
+  if(e.key==='ArrowLeft') keys.left=false;
+  if(e.key==='ArrowRight') keys.right=false;
+});
+
+restartBtn.addEventListener('click', resetGame);
+
+// Funció per generar obstacles
+function spawnObstacle(){
+  const width = 50 + Math.random()*50;
+  const x = Math.random()*(W - width);
+  obstacles.push({x, y:-70, w: width, h:20});
+}
+
+// Comprovació de col·lisió
+function collide(a,b){
+  return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+}
+
+// Actualitzar estat del joc
+function update(){
+  if(gameOver) return;
+
+  // moure cotxe
+  if(keys.left) player.x -= player.speed;
+  if(keys.right) player.x += player.speed;
+  if(player.x <0) player.x=0;
+  if(player.x + player.w > W) player.x = W - player.w;
+
+  // obstacles
+  obstacleTimer++;
+  if(obstacleTimer >= obstacleInterval){
+    obstacleTimer=0;
+    spawnObstacle();
+  }
+
+  for(let i=obstacles.length-1;i>=0;i--){
+    const obs = obstacles[i];
+    obs.y += 4 * speedMultiplier;
+
+    if(collide(player, obs)){
+      gameOver = true;
+      restartBtn.style.display='inline-block';
+    }
+
+    if(obs.y > H){
+      obstacles.splice(i,1);
+      score++;
+      scoreEl.textContent = `Puntuació: ${score}`;
+      if(score % 10 === 0){
+        speedMultiplier += 0.2; // augmenta velocitat cada 10 punts
+      }
+    }
+  }
+}
+
+// Dibuixar joc
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  // carretera
+  ctx.fillStyle='#444';
+  ctx.fillRect(0,0,W,H);
+
+  // línies laterals
+  ctx.fillStyle='#fff';
+  ctx.fillRect(50,0,4,H);
+  ctx.fillRect(W-54,0,4,H);
+
+  // cotxe
+  ctx.fillStyle='#ff0000';
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+
+  // obstacles
+  ctx.fillStyle='#000';
+  for(const obs of obstacles){
+    ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+  }
+
+  if(gameOver){
+    ctx.fillStyle='rgba(0,0,0,0.5)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='white';
+    ctx.font='36px Arial';
+    ctx.textAlign='center';
+    ctx.fillText('FI DEL JOC', W/2, H/2);
+    ctx.font='18px Arial';
+    ctx.fillText(`Puntuació final: ${score}`, W/2, H/2 + 30);
+  }
+}
+
+// Bucle principal
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function resetGame(){
+  player.x = W/2 - player.w/2;
+  obstacles = [];
+  score = 0;
+  speedMultiplier = 1;
+  gameOver=false;
+  scoreEl.textContent = `Puntuació: ${score}`;
+  restartBtn.style.display='none';
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Joc de curses amb cotxes realistes</title>
+<style>
+  body {
+    margin: 0;
+    background: #333;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: Arial, sans-serif;
+    color: #fff;
+  }
+  canvas {
+    background: #555;
+    border: 4px solid #222;
+    border-radius: 6px;
+    display: block;
+  }
+  #hud {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 8px;
+    font-weight: bold;
+  }
+  button {
+    margin-top: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: none;
+    background-color: #ff7f50;
+    color: white;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div>
+  <div id="hud">
+    <div id="score">Puntuació: 0</div>
+  </div>
+  <canvas id="game" width="400" height="600"></canvas>
+  <div style="text-align:center">
+    <button id="restart" style="display:none">Reinicia</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const restartBtn = document.getElementById('restart');
+
+const W = canvas.width;
+const H = canvas.height;
+
+// Imatges de cotxes
+const playerCar = new Image();
+playerCar.src = 'https://i.imgur.com/NF5aTgP.png'; // cotxe vermell
+const obstacleCars = [
+  'https://i.imgur.com/4Kz5mhO.png', // cotxe blau
+  'https://i.imgur.com/YuZxXjl.png', // cotxe verd
+  'https://i.imgur.com/XNbcw0B.png'  // cotxe groc
+];
+
+// Cotxe jugador
+const player = {
+  w: 50,
+  h: 100,
+  x: W/2 - 25,
+  y: H - 130,
+  speed: 6
+};
+
+// Obstacles
+let obstacles = [];
+let obstacleTimer = 0;
+let obstacleInterval = 60;
+
+let score = 0;
+let gameOver = false;
+let speedMultiplier = 1;
+
+const keys = { left:false, right:false };
+
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft') keys.left=true;
+  if(e.key==='ArrowRight') keys.right=true;
+});
+window.addEventListener('keyup', e=>{
+  if(e.key==='ArrowLeft') keys.left=false;
+  if(e.key==='ArrowRight') keys.right=false;
+});
+
+restartBtn.addEventListener('click', resetGame);
+
+// Genera obstacles
+function spawnObstacle(){
+  const w = 50;
+  const h = 100;
+  const x = Math.random()*(W - w);
+  const img = new Image();
+  img.src = obstacleCars[Math.floor(Math.random()*obstacleCars.length)];
+  obstacles.push({x, y:-h, w, h, img});
+}
+
+// Comprovació de col·lisió
+function collide(a,b){
+  return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+}
+
+// Actualització
+function update(){
+  if(gameOver) return;
+
+  if(keys.left) player.x -= player.speed;
+  if(keys.right) player.x += player.speed;
+  if(player.x <0) player.x=0;
+  if(player.x + player.w > W) player.x = W - player.w;
+
+  obstacleTimer++;
+  if(obstacleTimer >= obstacleInterval){
+    obstacleTimer=0;
+    spawnObstacle();
+  }
+
+  for(let i=obstacles.length-1;i>=0;i--){
+    const obs = obstacles[i];
+    obs.y += 4 * speedMultiplier;
+
+    if(collide(player, obs)){
+      gameOver = true;
+      restartBtn.style.display='inline-block';
+    }
+
+    if(obs.y > H){
+      obstacles.splice(i,1);
+      score++;
+      scoreEl.textContent = `Puntuació: ${score}`;
+      if(score % 10 === 0){
+        speedMultiplier += 0.2;
+      }
+    }
+  }
+}
+
+// Dibuixar
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  // carretera
+  ctx.fillStyle='#444';
+  ctx.fillRect(0,0,W,H);
+
+  // línies laterals
+  ctx.fillStyle='#fff';
+  ctx.fillRect(50,0,4,H);
+  ctx.fillRect(W-54,0,4,H);
+
+  // cotxe jugador
+  ctx.drawImage(playerCar, player.x, player.y, player.w, player.h);
+
+  // obstacles
+  for(const obs of obstacles){
+    ctx.drawImage(obs.img, obs.x, obs.y, obs.w, obs.h);
+  }
+
+  if(gameOver){
+    ctx.fillStyle='rgba(0,0,0,0.5)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='white';
+    ctx.font='36px Arial';
+    ctx.textAlign='center';
+    ctx.fillText('FI DEL JOC', W/2, H/2);
+    ctx.font='18px Arial';
+    ctx.fillText(`Puntuació final: ${score}`, W/2, H/2 + 30);
+  }
+}
+
+// Bucle principal
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function resetGame(){
+  player.x = W/2 - player.w/2;
+  obstacles = [];
+  score = 0;
+  speedMultiplier = 1;
+  gameOver=false;
+  scoreEl.textContent = `Puntuació: ${score}`;
+  restartBtn.style.display='none';
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pong senzill</title>
+  <style>
+    body{
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      height:100vh;
+      margin:0;
+      background:#0a0e27;
+      color:#00ff00;
+      font-family:'Courier New',monospace;
+      overflow:hidden;
+      position:relative;
+    }
+    body::before{
+      content:'';
+      position:fixed;
+      top:0;
+      left:0;
+      width:100%;
+      height:100%;
+      background:repeating-linear-gradient(0deg,rgba(0,255,0,0.03) 0px,rgba(0,255,0,0.03) 1px,transparent 1px,transparent 2px);
+      pointer-events:none;
+      z-index:1;
+      animation:flicker 0.15s infinite;
+    }
+    @keyframes flicker{
+      0%{opacity:0.9}
+      50%{opacity:1}
+      100%{opacity:0.9}
+    }
+    #gameWrap{
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      position:relative;
+      z-index:2;
+      text-shadow:0 0 10px rgba(0,255,0,0.5);
+    }
+    canvas{
+      background:#001a00;
+      border:3px solid #00ff00;
+      display:block;
+      box-shadow:0 0 20px rgba(0,255,0,0.3),inset 0 0 20px rgba(0,255,0,0.1);
+    }
+    #hud{
+      margin:10px 0;
+      text-align:center;
+      background:rgba(0,20,0,0.5);
+      padding:15px;
+      border:2px solid #00ff00;
+      border-radius:4px;
+      box-shadow:0 0 10px rgba(0,255,0,0.2);
+    }
+    #score{
+      font-size:20px;
+      font-weight:bold;
+      color:#00ff00;
+      text-shadow:0 0 10px #00ff00;
+    }
+    #message{
+      margin-top:6px;
+      font-size:14px;
+      color:#ffaa00;
+      text-shadow:0 0 5px #ffaa00;
+    }
+    button{
+      margin-top:8px;
+      padding:10px 20px;
+      border-radius:2px;
+      border:2px solid #00ff00;
+      background:#001a00;
+      color:#00ff00;
+      cursor:pointer;
+      font-family:'Courier New',monospace;
+      font-weight:bold;
+      text-shadow:0 0 10px #00ff00;
+      box-shadow:0 0 10px rgba(0,255,0,0.3);
+      transition:all 0.3s;
+    }
+    button:hover{
+      background:#00ff00;
+      color:#001a00;
+      box-shadow:0 0 20px rgba(0,255,0,0.6);
+      text-shadow:none;
+    }
+    #levelSelect{
+      display:flex;
+      gap:15px;
+      margin:20px 0;
+      flex-wrap:wrap;
+      justify-content:center;
+    }
+    .levelBtn{
+      padding:12px 24px;
+      font-size:16px;
+      border:2px solid #00ff00;
+      background:#001a00;
+      color:#00ff00;
+      cursor:pointer;
+      font-family:'Courier New',monospace;
+      font-weight:bold;
+      text-shadow:0 0 10px #00ff00;
+      box-shadow:0 0 10px rgba(0,255,0,0.3);
+      transition:all 0.3s;
+      border-radius:2px;
+    }
+    .levelBtn:hover{
+      background:#00ff00;
+      color:#001a00;
+      box-shadow:0 0 20px rgba(0,255,0,0.6);
+      text-shadow:none;
+    }
+    #level{
+      font-size:16px;
+      margin-top:10px;
+      color:#ffff00;
+      text-shadow:0 0 10px #ffff00;
+    }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <div id="hud">
+      <div id="score">Jugador: 0 &nbsp; — &nbsp; Oponent: 0</div>
+      <div id="level">Nivell: <span id="levelText">Triant</span></div>
+      <div id="message">Selecciona un nivell per començar</div>
+    </div>
+    <div id="levelSelect">
+      <button class="levelBtn" data-level="1">Fàcil</button>
+      <button class="levelBtn" data-level="2">Normal</button>
+      <button class="levelBtn" data-level="3">Difícil</button>
+      <button class="levelBtn" data-level="4">Extremat</button>
+    </div>
+    <canvas id="canvas" width="800" height="500" style="display:none"></canvas>
+    <button id="restart" style="display:none">Reinicia</button>
+  </div>
+
+  <script>
+    // Pong senzill en JavaScript
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const messageEl = document.getElementById('message');
+    const restartBtn = document.getElementById('restart');
+    const levelSelect = document.getElementById('levelSelect');
+    const levelText = document.getElementById('levelText');
+
+    const WIDTH = canvas.width;
+    const HEIGHT = canvas.height;
+
+    // Configuració de les raquetes
+    const PADDLE_WIDTH = 10;
+    const PADDLE_HEIGHT = 90;
+    const PADDLE_SPEED = 6; // velocitat jugador
+
+    // Pilota
+    const BALL_SIZE = 10;
+    const BALL_SPEED_START = 4;
+
+    // Marcador
+    let scorePlayer = 0;
+    let scoreOpponent = 0;
+    const WIN_SCORE = 11;
+
+    // Estat del joc
+    let gameOver = false;
+    let gameStarted = false;
+    let currentLevel = 1;
+
+    // Configuració per nivells
+    const levelConfig = {
+      1: { name: 'Fàcil', aiSpeed: 2.5, ballSpeedMultiplier: 0.8 },
+      2: { name: 'Normal', aiSpeed: 4, ballSpeedMultiplier: 1 },
+      3: { name: 'Difícil', aiSpeed: 5.5, ballSpeedMultiplier: 1.2 },
+      4: { name: 'Extremat', aiSpeed: 7, ballSpeedMultiplier: 1.5 }
+    };
+
+    // Player
+    const player = {
+      x: 10,
+      y: HEIGHT/2 - PADDLE_HEIGHT/2,
+      width: PADDLE_WIDTH,
+      height: PADDLE_HEIGHT,
+      dy: 0
+    };
+
+    // Opponent (simple IA)
+    const opponent = {
+      x: WIDTH - PADDLE_WIDTH - 10,
+      y: HEIGHT/2 - PADDLE_HEIGHT/2,
+      width: PADDLE_WIDTH,
+      height: PADDLE_HEIGHT,
+      speed: 4
+    };
+
+    // Pilota
+    const ball = {
+      x: WIDTH/2 - BALL_SIZE/2,
+      y: HEIGHT/2 - BALL_SIZE/2,
+      size: BALL_SIZE,
+      vx: BALL_SPEED_START * (Math.random() > 0.5 ? 1 : -1),
+      vy: (Math.random() * 2 - 1) * BALL_SPEED_START
+    };
+
+    // Controls
+    const keys = { ArrowUp:false, ArrowDown:false };
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowUp') keys.ArrowUp = true;
+      if (e.code === 'ArrowDown') keys.ArrowDown = true;
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowUp') keys.ArrowUp = false;
+      if (e.code === 'ArrowDown') keys.ArrowDown = false;
+    });
+
+    // Event listeners per als botons de nivell
+    document.querySelectorAll('.levelBtn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        currentLevel = parseInt(e.target.dataset.level);
+        startGame();
+      });
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+
+    function startGame() {
+      gameStarted = true;
+      gameOver = false;
+      levelSelect.style.display = 'none';
+      canvas.style.display = 'block';
+      restartBtn.style.display = 'none';
+      
+      const config = levelConfig[currentLevel];
+      opponent.speed = config.aiSpeed;
+      levelText.textContent = config.name;
+      messageEl.textContent = `Nivell: ${config.name} - Mou la raqueta amb les fletxes amunt i avall.`;
+      
+      loop();
+    }
+
+    function update() {
+      if (!gameStarted || gameOver) return;
+
+      // Mou jugador - movimiento suave y continuo
+      if (keys.ArrowUp && player.y > 0) {
+        player.y -= PADDLE_SPEED;
+      }
+      if (keys.ArrowDown && player.y < HEIGHT - player.height) {
+        player.y += PADDLE_SPEED;
+      }
+
+      // IA oponent: segueix la pilota amb una mica d'inèrcia
+      const targetY = ball.y - (opponent.height/2) + ball.size/2;
+      if (opponent.y + opponent.height/2 < ball.y) {
+        opponent.y += opponent.speed;
+      } else if (opponent.y + opponent.height/2 > ball.y) {
+        opponent.y -= opponent.speed;
+      }
+      // Limits oponent
+      if (opponent.y < 0) opponent.y = 0;
+      if (opponent.y + opponent.height > HEIGHT) opponent.y = HEIGHT - opponent.height;
+
+      // Mou la pilota
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      // Col·lisions superior/inferior
+      if (ball.y <= 0) {
+        ball.y = 0;
+        ball.vy *= -1;
+      }
+      if (ball.y + ball.size >= HEIGHT) {
+        ball.y = HEIGHT - ball.size;
+        ball.vy *= -1;
+      }
+
+      // Col·lisions amb raquetes
+      if (collides(ball, player)) {
+        ball.x = player.x + player.width; // evitar quedar-se dins la raqueta
+        reflectFromPaddle(player);
+      } else if (collides(ball, opponent)) {
+        ball.x = opponent.x - ball.size;
+        reflectFromPaddle(opponent);
+      }
+
+      // Si la pilota passa la raqueta -> punt
+      if (ball.x + ball.size < 0) {
+        // Pilota fora a l'esquerra -> punt oponent
+        scoreOpponent++;
+        updateScore();
+        checkGameOver();
+        if (!gameOver) resetBall(1);
+      } else if (ball.x > WIDTH) {
+        // Pilota fora a la dreta -> punt jugador
+        scorePlayer++;
+        updateScore();
+        checkGameOver();
+        if (!gameOver) resetBall(-1);
+      }
+    }
+
+    function collides(b, p) {
+      return b.x < p.x + p.width && b.x + b.size > p.x && b.y < p.y + p.height && b.y + b.size > p.y;
+    }
+
+    function reflectFromPaddle(paddle) {
+      // calcular offset des del centre de la raqueta per variar l'angle
+      const paddleCenter = paddle.y + paddle.height/2;
+      const ballCenter = ball.y + ball.size/2;
+      const relativeIntersectY = paddleCenter - ballCenter;
+      const normalizedRelativeIntersectionY = relativeIntersectY / (paddle.height/2);
+      const maxBounceAngle = Math.PI/3; // 60 graus
+      const bounceAngle = normalizedRelativeIntersectionY * maxBounceAngle;
+
+      const config = levelConfig[currentLevel];
+      const speed = Math.min(12, Math.hypot(ball.vx, ball.vy) + 0.5) * config.ballSpeedMultiplier;
+      const direction = (ball.x < WIDTH/2) ? 1 : -1; // si toca raqueta esquerra, la direcció ha de ser positiva
+
+      ball.vx = speed * Math.cos(bounceAngle) * direction;
+      ball.vy = -speed * Math.sin(bounceAngle);
+    }
+
+    function resetBall(direction) {
+      // direction: 1 -> cap a la dreta, -1 -> cap a l'esquerra
+      ball.x = WIDTH/2 - ball.size/2;
+      ball.y = HEIGHT/2 - ball.size/2;
+      const angle = (Math.random() * Math.PI/4) - Math.PI/8; // angle aleatori petit
+      const config = levelConfig[currentLevel];
+      ball.vx = direction * BALL_SPEED_START * Math.cos(angle) * config.ballSpeedMultiplier;
+      ball.vy = BALL_SPEED_START * Math.sin(angle) * config.ballSpeedMultiplier;
+    }
+
+    function updateScore() {
+      scoreEl.textContent = `Jugador: ${scorePlayer}  —  Oponent: ${scoreOpponent}`;
+    }
+
+    function checkGameOver() {
+      if (scorePlayer >= WIN_SCORE || scoreOpponent >= WIN_SCORE) {
+        gameOver = true;
+        gameStarted = false;
+        const winner = (scorePlayer > scoreOpponent) ? 'Jugador' : 'Oponent';
+        const levelName = levelConfig[currentLevel].name;
+        messageEl.textContent = `Fi del joc — ${winner} ha guanyat amb ${Math.max(scorePlayer, scoreOpponent)} punts! (${levelName})`;
+        restartBtn.style.display = 'inline-block';
+      }
+    }
+
+    function resetGame() {
+      scorePlayer = 0;
+      scoreOpponent = 0;
+      updateScore();
+      canvas.style.display = 'none';
+      levelSelect.style.display = 'flex';
+      messageEl.textContent = 'Selecciona un nivell per començar';
+      levelText.textContent = 'Triant';
+      restartBtn.style.display = 'none';
+      gameOver = false;
+      gameStarted = false;
+      player.y = HEIGHT/2 - player.height/2;
+      opponent.y = HEIGHT/2 - opponent.height/2;
+      ball.x = WIDTH/2 - ball.size/2;
+      ball.y = HEIGHT/2 - ball.size/2;
+      ball.vx = BALL_SPEED_START * (Math.random() > 0.5 ? 1 : -1);
+      ball.vy = (Math.random() * 2 - 1) * BALL_SPEED_START;
+    }
+
+    function draw() {
+      if (!gameStarted) return;
+
+      // neteja
+      ctx.clearRect(0,0,WIDTH,HEIGHT);
+
+      // línia central
+      ctx.fillStyle = '#222';
+      const dashH = 12;
+      for (let y = 0; y < HEIGHT; y += dashH*1.8) {
+        ctx.fillRect(WIDTH/2 - 1, y, 2, dashH);
+      }
+
+      // raquetes amb colors multicolor
+      const colors = ['#ff0000', '#ff7700', '#ffff00', '#00ff00', '#00ffff', '#0077ff', '#7700ff', '#ff00ff'];
+      const colorIndex = Math.floor((Date.now() / 100) % colors.length);
+      
+      ctx.fillStyle = colors[colorIndex];
+      ctx.fillRect(player.x, player.y, player.width, player.height);
+      ctx.shadowColor = colors[colorIndex];
+      ctx.shadowBlur = 10;
+      
+      const nextColorIndex = (colorIndex + 1) % colors.length;
+      ctx.fillStyle = colors[nextColorIndex];
+      ctx.fillRect(opponent.x, opponent.y, opponent.width, opponent.height);
+      ctx.shadowBlur = 0;
+
+      // pilota (basquet)
+      ctx.fillStyle = '#ff8800';
+      ctx.beginPath();
+      ctx.arc(ball.x + ball.size/2, ball.y + ball.size/2, ball.size/2, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // línies del basquet
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1;
+      
+      // línies verticals
+      ctx.beginPath();
+      ctx.moveTo(ball.x + ball.size/2, ball.y + 2);
+      ctx.lineTo(ball.x + ball.size/2, ball.y + ball.size - 2);
+      ctx.stroke();
+      
+      // línies horitzontals
+      ctx.beginPath();
+      ctx.arc(ball.x + ball.size/2, ball.y + ball.size/2, ball.size/2 - 2, 0, Math.PI * 2);
+      ctx.stroke();
+      
+      ctx.beginPath();
+      ctx.arc(ball.x + ball.size/2, ball.y + ball.size/2, ball.size/3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function loop() {
+      update();
+      draw();
+      if (gameStarted && !gameOver) requestAnimationFrame(loop);
+    }
+
+    // Inicia el joc
+    updateScore();
+
+  </script>
+</body>
+</html>

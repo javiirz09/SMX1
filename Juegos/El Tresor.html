@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tesoro - Juego senzill</title>
+  <style>
+    body{display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#1b2430;color:#eef;font-family:system-ui,Segoe UI,Roboto,Arial}
+    #wrap{display:flex;flex-direction:column;align-items:center}
+    canvas{background:linear-gradient(135deg, #2d5a3d 0%, #1a3a2e 50%, #0d2414 100%);border:6px solid #072;box-shadow:0 6px 20px rgba(0,0,0,0.6)}
+    #hud{margin:12px 0;text-align:center}
+    #message{font-size:18px;color:#ffd700}
+    button{margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:#ff7f50;color:#111;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="hud">
+      <div id="instructions">Usa las flechas para mover al personaje. Encuentra el tesoro.</div>
+      <div id="message"></div>
+      <div id="levelControl" style="margin-top:8px">
+        Nivell: 
+        <button class="lvlBtn" data-lvl="1">Fàcil</button>
+        <button class="lvlBtn" data-lvl="2">Normal</button>
+        <button class="lvlBtn" data-lvl="3">Difícil</button>
+        <button class="lvlBtn" data-lvl="4">Extrem</button>
+      </div>
+    </div>
+    <canvas id="game" width="720" height="480"></canvas>
+    <button id="restart" style="display:none">Reiniciar</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const messageEl = document.getElementById('message');
+    const restartBtn = document.getElementById('restart');
+
+    const W = canvas.width, H = canvas.height;
+
+    // Jugador
+    const player = {
+      x: 40,
+      y: 40,
+      size: 28,
+      speed: 4,
+      vx: 0,
+      vy: 0
+    };
+
+    // Tesoro
+    const treasure = {
+      x: 0,
+      y: 0,
+      size: 18
+    };
+
+    // Mazes per nivell
+    const easyMaze = [
+      { x: 150, y: 200, w: 420, h: 20 },
+      { x: 150, y: 200, w: 20, h: 160 },
+      { x: 550, y: 200, w: 20, h: 160 }
+    ];
+
+    const normalMaze = [
+      { x: 80, y: 80, w: 200, h: 20 },
+      { x: 80, y: 80, w: 20, h: 150 },
+      { x: 260, y: 80, w: 20, h: 80 },
+      { x: 280, y: 160, w: 120, h: 20 },
+      { x: 380, y: 80, w: 20, h: 150 },
+      { x: 80, y: 250, w: 300, h: 20 },
+      { x: 80, y: 250, w: 20, h: 100 },
+      { x: 260, y: 250, w: 20, h: 100 },
+      { x: 80, y: 380, w: 320, h: 20 },
+      { x: 380, y: 250, w: 20, h: 150 },
+      { x: 450, y: 80, w: 180, h: 20 },
+      { x: 450, y: 80, w: 20, h: 180 },
+      { x: 610, y: 80, w: 20, h: 200 },
+      { x: 450, y: 280, w: 180, h: 20 },
+      { x: 450, y: 280, w: 20, h: 120 },
+      { x: 100, y: 420, w: 600, h: 20 }
+    ];
+
+    const hardMaze = [
+      // més murs per dificultat
+      { x: 60, y: 60, w: 600, h: 20 },
+      { x: 60, y: 60, w: 20, h: 360 },
+      { x: 640, y: 60, w: 20, h: 360 },
+      { x: 140, y: 140, w: 420, h: 20 },
+      { x: 140, y: 140, w: 20, h: 120 },
+      { x: 300, y: 200, w: 20, h: 180 },
+      { x: 420, y: 100, w: 20, h: 160 },
+      { x: 200, y: 320, w: 320, h: 20 }
+    ];
+
+    const extremeMaze = [
+      // laberint dens
+      { x: 60, y: 60, w: 620, h: 20 },
+      { x: 60, y: 60, w: 20, h: 380 },
+      { x: 660, y: 60, w: 20, h: 380 },
+      { x: 120, y: 120, w: 520, h: 20 },
+      { x: 120, y: 120, w: 20, h: 320 },
+      { x: 200, y: 180, w: 20, h: 260 },
+      { x: 280, y: 120, w: 20, h: 260 },
+      { x: 360, y: 180, w: 20, h: 260 },
+      { x: 440, y: 120, w: 20, h: 260 },
+      { x: 520, y: 180, w: 20, h: 260 }
+    ];
+
+    // Maze actual (per defecte)
+    let maze = normalMaze;
+
+    let found = false;
+
+    // Teclas
+    const keys = { ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false };
+    window.addEventListener('keydown', (e) => { if (e.code in keys) keys[e.code] = true; });
+    window.addEventListener('keyup', (e) => { if (e.code in keys) keys[e.code] = false; });
+
+    restartBtn.addEventListener('click', startGame);
+
+    // Selecció de nivell
+    document.querySelectorAll('.lvlBtn').forEach(b => {
+      b.addEventListener('click', (e) => {
+        const lvl = parseInt(e.target.dataset.lvl);
+        applyLevel(lvl);
+        startGame();
+      });
+    });
+
+    function applyLevel(lvl) {
+      if (lvl === 1) {
+        maze = easyMaze; player.speed = 5.2; // més ràpid per fer-ho senzill
+      } else if (lvl === 2) {
+        maze = normalMaze; player.speed = 4;
+      } else if (lvl === 3) {
+        maze = hardMaze; player.speed = 3.2; // més lent i difícil
+      } else if (lvl === 4) {
+        maze = extremeMaze; player.speed = 2.6;
+      }
+      messageEl.textContent = `Nivell: ${lvl}`;
+    }
+
+    function placeTreasure() {
+      // colocar en posición aleatoria evitando que aparezca demasiado cerca del jugador
+      const margin = 40;
+      function rand(min, max) { return Math.floor(Math.random()*(max-min+1)) + min; }
+      let tx, ty;
+      do {
+        tx = rand(margin, W - margin - treasure.size);
+        ty = rand(margin, H - margin - treasure.size);
+      } while (distance(tx + treasure.size/2, ty + treasure.size/2, player.x + player.size/2, player.y + player.size/2) < 140);
+      treasure.x = tx; treasure.y = ty;
+    }
+
+    function distance(x1,y1,x2,y2){
+      const dx = x1-x2, dy = y1-y2; return Math.sqrt(dx*dx + dy*dy);
+    }
+
+    function update() {
+      if (found) return;
+      player.vx = 0; player.vy = 0;
+      if (keys.ArrowUp) player.vy = -player.speed;
+      if (keys.ArrowDown) player.vy = player.speed;
+      if (keys.ArrowLeft) player.vx = -player.speed;
+      if (keys.ArrowRight) player.vx = player.speed;
+
+      player.x += player.vx; player.y += player.vy;
+      // límites
+      if (player.x < 0) player.x = 0;
+      if (player.y < 0) player.y = 0;
+      if (player.x + player.size > W) player.x = W - player.size;
+      if (player.y + player.size > H) player.y = H - player.size;
+
+      // Colisión con las paredes del laberinto
+      for (let wall of maze) {
+        if (checkCollisionWithWall(player.x, player.y, player.size, wall)) {
+          // Revertir el movimiento
+          player.x -= player.vx;
+          player.y -= player.vy;
+          break;
+        }
+      }
+
+      // detectar colisión con el tesoro (círculo vs rectángulo simple)
+      const closestX = clamp(treasure.x + treasure.size/2, player.x, player.x + player.size);
+      const closestY = clamp(treasure.y + treasure.size/2, player.y, player.y + player.size);
+      const d = distance(closestX, closestY, treasure.x + treasure.size/2, treasure.y + treasure.size/2);
+      if (d < treasure.size/2 + 2) {
+        found = true;
+        messageEl.textContent = '¡Has encontrado el tesoro! 🎉';
+        restartBtn.style.display = 'inline-block';
+      }
+    }
+
+    function checkCollisionWithWall(px, py, psize, wall) {
+      return px < wall.x + wall.w &&
+             px + psize > wall.x &&
+             py < wall.y + wall.h &&
+             py + psize > wall.y;
+    }
+
+    function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+    function draw() {
+      // fondo con efecto de hierba tipo Zelda
+      ctx.clearRect(0,0,W,H);
+      // Dibujar patrón de hierba
+      ctx.fillStyle = 'rgba(139, 155, 67, 0.3)';
+      for (let i = 0; i < W; i += 20) {
+        for (let j = 0; j < H; j += 20) {
+          if ((i + j) % 40 === 0) {
+            ctx.fillRect(i, j, 20, 20);
+          }
+        }
+      }
+
+      // dibujar terreno / grid sutil
+      ctx.save();
+      ctx.globalAlpha = 0.06;
+      ctx.fillStyle = '#fff';
+      for (let gx=0; gx<W; gx+=40) ctx.fillRect(gx,0,1,H);
+      for (let gy=0; gy<H; gy+=40) ctx.fillRect(0,gy,W,1);
+      ctx.restore();
+
+      // Dibujar el laberinto
+      ctx.fillStyle = '#2d5a3d';
+      ctx.strokeStyle = '#1a3a1f';
+      ctx.lineWidth = 2;
+      for (let wall of maze) {
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+      }
+
+      // dibujar tesoro (si no encontrado)
+      if (!found) {
+        // cofre: un círculo dorado con sombra
+        ctx.save();
+        ctx.translate(treasure.x + treasure.size/2, treasure.y + treasure.size/2);
+        ctx.beginPath();
+        ctx.arc(0,0,treasure.size/2,0,Math.PI*2);
+        ctx.fillStyle = '#f9c74f';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#b8860b';
+        ctx.stroke();
+        // brillo
+        ctx.beginPath(); ctx.arc(-4,-4,4,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.6)'; ctx.fill();
+        ctx.restore();
+      }
+
+      // dibujar jugador estilitzat (inspirat en Messi) - jersey amb número 10
+      ctx.save();
+      const cx = player.x + player.size / 2;
+      const cy = player.y + player.size / 2 - 4;
+
+      // cap
+      const headR = Math.max(6, player.size * 0.28);
+      ctx.fillStyle = '#f2d6b3';
+      ctx.beginPath(); ctx.arc(cx, cy - 8, headR, 0, Math.PI * 2); ctx.fill();
+
+      // cabell
+      ctx.fillStyle = '#2b1b0b';
+      ctx.beginPath(); ctx.arc(cx, cy - 10, headR + 1, Math.PI, 2 * Math.PI); ctx.fill();
+
+      // barba (senzilla)
+      ctx.fillStyle = '#2b1b0b';
+      ctx.beginPath(); ctx.arc(cx, cy - 2, headR * 0.7, 0, Math.PI); ctx.fill();
+
+      // cos / jersey
+      const bodyW = player.size * 0.9;
+      const bodyH = player.size * 0.9;
+      const bodyY = cy + 2;
+      ctx.fillStyle = '#0044cc'; // blau del jersey
+      ctx.fillRect(cx - bodyW / 2, bodyY, bodyW, bodyH);
+
+      // número 10 al jersey
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `${Math.max(10, Math.floor(player.size * 0.45))}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('10', cx, bodyY + bodyH / 2 + 2);
+
+      // pantalón
+      const shortH = player.size * 0.25;
+      ctx.fillStyle = '#111';
+      ctx.fillRect(cx - bodyW / 2, bodyY + bodyH, bodyW, shortH);
+
+      // piernas / medias
+      const legW = 6;
+      const legH = player.size * 0.45;
+      ctx.fillStyle = '#ffd700';
+      ctx.fillRect(cx - 10, bodyY + bodyH + shortH, legW, legH);
+      ctx.fillRect(cx + 4, bodyY + bodyH + shortH, legW, legH);
+
+      // botas
+      ctx.fillStyle = '#000';
+      ctx.fillRect(cx - 12, bodyY + bodyH + shortH + legH - 4, 10, 6);
+      ctx.fillRect(cx + 2, bodyY + bodyH + shortH + legH - 4, 10, 6);
+
+      ctx.restore();
+
+      // si se ha encontrado el tesoro, dibujar efecto
+      if (found) {
+        // pulso dorado alrededor del lugar del hallazgo
+        ctx.save();
+        ctx.globalAlpha = 0.12;
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath();
+        ctx.arc(player.x + player.size/2, player.y + player.size/2, 60, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function loop(){ update(); draw(); requestAnimationFrame(loop); }
+
+    function startGame(){
+      // reset
+      found = false;
+      messageEl.textContent = '';
+      restartBtn.style.display = 'none';
+      player.x = 40; player.y = 40;
+      placeTreasure();
+    }
+
+    // iniciar por primera vez y comenzar el loop
+    startGame();
+    loop();
+  </script>
+</body>
+</html>

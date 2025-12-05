@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Caída de frutas — Juego mejorado</title>
+  <style>
+    :root{--bg:#071026;--panel:#07101a;--text:#eef;--accent:#ff7f50}
+    body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071026 0%, #07101a 100%);font-family:system-ui,Segoe UI,Roboto,Arial;color:var(--text)}
+    #wrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+    canvas{background:linear-gradient(180deg,#083 0%, #012 100%);border:6px solid rgba(255,255,255,0.04);box-shadow:0 6px 30px rgba(0,0,0,0.6);border-radius:8px}
+    #hud{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    #hud div{background:rgba(255,255,255,0.04);padding:8px 12px;border-radius:8px;font-size:16px}
+    .levelBtns{display:flex;gap:8px;margin-left:6px}
+    .lvl{padding:6px 10px;border-radius:6px;border:none;background:rgba(255,255,255,0.04);color:var(--text);cursor:pointer}
+    .lvl.active{background:var(--accent);color:#111}
+    #extraHUD{display:flex;gap:12px;align-items:center;margin-left:8px}
+    #message{color:var(--accent)}
+    button{margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:var(--accent);color:#111;cursor:pointer;font-weight:600}
+    button:hover{opacity:0.95}
+    @media (max-width:700px){ canvas{width:340px;height:480px} }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="hud">
+      <div id="score">Atrapadas: 0</div>
+      <div id="missed">Perdidas: 0 / 10</div>
+      <div id="message">Mueve la cesta con las flechas izquierda/derecha. No pierdas 10 frutas.</div>
+      <div class="levelBtns" style="margin-left:12px">
+        <button class="lvl active" data-lvl="1">Fácil</button>
+        <button class="lvl" data-lvl="2">Normal</button>
+        <button class="lvl" data-lvl="3">Difícil</button>
+      </div>
+      <div id="extraHUD">
+        <div id="mult">Combo: x1</div>
+        <div id="high">Mejor: 0</div>
+      </div>
+    </div>
+    <canvas id="game" width="720" height="480"></canvas>
+    <button id="restart" style="display:none">Reiniciar</button>
+  </div>
+
+  <script>
+    // Elementos DOM
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const missedEl = document.getElementById('missed');
+    const messageEl = document.getElementById('message');
+    const restartBtn = document.getElementById('restart');
+    const multEl = document.getElementById('mult');
+    const highEl = document.getElementById('high');
+
+    const W = canvas.width, H = canvas.height;
+
+    // Cesta (jugador) con movimiento suave
+    const basket = {
+      width: 110,
+      height: 22,
+      x: W/2 - 110/2,
+      y: H - 40,
+      speed: 7,
+      targetX: W/2 - 110/2
+    };
+
+    // Tipos de frutas (color y radio)
+    const fruitTypes = [
+      {color:'#ff4d4d', r:14}, // manzana
+      {color:'#ffd54f', r:12}, // plátano
+      {color:'#ff7f50', r:13}, // naranja
+      {color:'#9acd32', r:13}  // pera
+    ];
+
+    const fruits = [];
+    let spawnTimer = 0;
+    let spawnInterval = 60; // frames entre spawns (se reduce según puntuación)
+
+    // partículas
+    const particles = [];
+
+    // Estadísticas
+    let score = 0;
+    let missed = 0;
+    const MAX_MISSED = 10;
+    let gameOver = false;
+
+    // combo y highscore
+    let combo = 0;
+    let comboTimer = 0;
+    let highScore = parseInt(localStorage.getItem('fruitHigh') || '0');
+    highEl.textContent = `Mejor: ${highScore}`;
+
+    // dificultad
+    let level = 1; // 1 easy, 2 normal, 3 hard
+
+    // Controles
+    const keys = { ArrowLeft:false, ArrowRight:false };
+    window.addEventListener('keydown', (e)=>{ if (e.code in keys) keys[e.code]=true; });
+    window.addEventListener('keyup', (e)=>{ if (e.code in keys) keys[e.code]=false; });
+
+    // Audio simple
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function beep(freq, time=0.08, type='sine'){
+      try {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.value = 0.06;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + time);
+        o.stop(audioCtx.currentTime + time + 0.02);
+      } catch(e){}
+    }
+
+    // Touch / pointer controls
+    canvas.addEventListener('pointerdown', (e)=>{
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      basket.targetX = px - basket.width/2;
+    });
+    canvas.addEventListener('pointermove', (e)=>{ if (e.pressure>0 || e.buttons){ const rect = canvas.getBoundingClientRect(); basket.targetX = e.clientX - rect.left - basket.width/2; }});
+
+    restartBtn.addEventListener('click', resetGame);
+
+    // Spawn fruta con velocidad según nivel y puntuación
+    function spawnFruit() {
+      const typeIndex = Math.floor(Math.random()*fruitTypes.length);
+      const type = fruitTypes[typeIndex];
+      const x = Math.random()*(W - type.r*2) + type.r;
+      let base = 1.6 + Math.random()*2.4;
+      if (level === 2) base *= 1.12;
+      if (level === 3) base *= 1.32;
+      const vy = base + score*0.02;
+      fruits.push({ x, y: -20, vy, color: type.color, r: type.r });
+      spawnInterval = Math.max(14, 60 - Math.floor(score/4)*5 - (level-1)*6);
+    }
+
+    // Partículas al atrapar
+    function spawnParticles(x, y, color){
+      for (let i=0;i<14;i++){
+        particles.push({x,y,vx:(Math.random()-0.5)*3,vy:(Math.random()-1.5)*3,life:30,color});
+      }
+      if (particles.length>400) particles.splice(0, particles.length-400);
+    }
+
+    function updateParticles(){
+      for (let i=particles.length-1;i>=0;i--){
+        const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy+=0.08; p.life--; if (p.life<=0) particles.splice(i,1);
+      }
+    }
+
+    function drawParticles(){
+      for (const p of particles){
+        ctx.globalAlpha = Math.max(0, p.life/30);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 3, 3);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function update(){
+      if (gameOver) return;
+
+      // Controles: actualizar targetX si flechas presionadas
+      if (keys.ArrowLeft) basket.targetX = Math.max(6, basket.targetX - basket.speed*1.6);
+      if (keys.ArrowRight) basket.targetX = Math.min(W - 6 - basket.width, basket.targetX + basket.speed*1.6);
+      // Lerp / suavizado
+      basket.x += (basket.targetX - basket.x) * 0.24;
+      if (basket.x < 6) { basket.x = 6; basket.targetX = 6; }
+      if (basket.x + basket.width > W - 6) { basket.x = W - 6 - basket.width; basket.targetX = basket.x; }
+
+      // Generar frutas
+      spawnTimer++;
+      if (spawnTimer >= spawnInterval) { spawnTimer = 0; spawnFruit(); }
+
+      // Actualizar frutas
+      for (let i = fruits.length - 1; i >= 0; i--) {
+        const f = fruits[i];
+        f.y += f.vy;
+
+        // Colisión con cesta
+        if (f.y + f.r >= basket.y && f.y - f.r <= basket.y + basket.height) {
+          if (f.x > basket.x && f.x < basket.x + basket.width) {
+            fruits.splice(i, 1);
+            score++;
+            combo++;
+            comboTimer = 60; // 1s
+            multEl.textContent = `Combo: x${1 + Math.floor(combo/3)}`;
+            scoreEl.textContent = `Atrapadas: ${score}`;
+            spawnParticles(f.x, f.y, f.color);
+            beep(700 + Math.min(1200, score*8), 0.06, 'sine');
+            continue;
+          }
+        }
+
+        // Fruta perdida
+        if (f.y - f.r > H) {
+          fruits.splice(i, 1);
+          missed++;
+          // romper combo
+          combo = 0; comboTimer = 0; multEl.textContent = `Combo: x1`;
+          missedEl.textContent = `Perdidas: ${missed} / ${MAX_MISSED}`;
+          beep(220, 0.08, 'sawtooth');
+          if (missed >= MAX_MISSED) { endGame(); return; }
+        }
+      }
+
+      // actualizar partículas
+      updateParticles();
+
+      // decrementar timer de combo
+      if (comboTimer>0){ comboTimer--; if (comboTimer===0){ combo=0; multEl.textContent = `Combo: x1`; } }
+    }
+
+    // Dibujo
+    function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+      if (typeof r === 'number') r = {tl:r,tr:r,br:r,bl:r};
+      ctx.beginPath();
+      ctx.moveTo(x + r.tl, y);
+      ctx.lineTo(x + w - r.tr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+      ctx.lineTo(x + w, y + h - r.br);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+      ctx.lineTo(x + r.bl, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+      ctx.lineTo(x, y + r.tl);
+      ctx.quadraticCurveTo(x, y, x + r.tl, y);
+      ctx.closePath(); if (fill) ctx.fill(); if (stroke) ctx.stroke();
+    }
+
+    function drawBasket(){
+      ctx.save(); ctx.fillStyle = '#8b5a2b'; roundRect(ctx, basket.x, basket.y, basket.width, basket.height, 6, true, false);
+      ctx.beginPath(); ctx.moveTo(basket.x + 8, basket.y + 6); ctx.lineTo(basket.x + basket.width - 8, basket.y + 6);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      // fondo sutil
+      ctx.save(); ctx.globalAlpha = 0.06; ctx.fillStyle = '#fff';
+      for (let gx=0; gx<W; gx+=40) ctx.fillRect(gx,0,1,H);
+      for (let gy=0; gy<H; gy+=40) ctx.fillRect(0,gy,W,1);
+      ctx.restore();
+
+      // frutas
+      for (const f of fruits){
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI*2); ctx.fillStyle = f.color; ctx.fill();
+        ctx.beginPath(); ctx.arc(f.x + f.r*0.3, f.y - f.r*0.3, f.r*0.45, 0, Math.PI*2); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(f.x + f.r*0.4, f.y - f.r*0.8); ctx.lineTo(f.x + f.r*0.2, f.y - f.r*1.4);
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      drawParticles();
+      drawBasket();
+
+      // HUD inside canvas
+      ctx.fillStyle = '#fff'; ctx.font = '14px system-ui'; ctx.fillText(`Atrapadas: ${score}`, 10, 20); ctx.fillText(`Perdidas: ${missed} / ${MAX_MISSED}`, 10, 40);
+
+      if (gameOver){
+        ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W/2 - 220, H/2 - 60, 440, 120);
+        ctx.fillStyle = '#fff'; ctx.font = '28px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Fin del juego', W/2, H/2 - 10);
+        ctx.font = '18px system-ui'; ctx.fillText(`Has perdido ${missed} frutas. Atrapadas: ${score}`, W/2, H/2 + 20); ctx.restore();
+      }
+    }
+
+    function loop(){ update(); draw(); if (!gameOver) requestAnimationFrame(loop); }
+
+    function endGame(){
+      gameOver = true; messageEl.textContent = 'Se ha acabado el juego — has perdido 10 frutas.'; restartBtn.style.display = 'inline-block';
+      if (score > highScore){ highScore = score; localStorage.setItem('fruitHigh', highScore); highEl.textContent = `Mejor: ${highScore}`; }
+    }
+
+    function resetGame(){
+      score = 0; missed = 0; fruits.length = 0; spawnTimer = 0; spawnInterval = 60; gameOver = false; particles.length = 0; combo = 0; comboTimer = 0;
+      basket.x = W/2 - basket.width/2; basket.targetX = basket.x; scoreEl.textContent = `Atrapadas: ${score}`; missedEl.textContent = `Perdidas: ${missed} / ${MAX_MISSED}`;
+      messageEl.textContent = 'Mueve la cesta con las flechas izquierda/derecha. No pierdas 10 frutas.'; restartBtn.style.display = 'none'; multEl.textContent = `Combo: x1`;
+      if (!gameOver) { loop(); }
+    }
+
+    // Nivel buttons
+    document.querySelectorAll('.lvl').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        document.querySelectorAll('.lvl').forEach(x=>x.classList.remove('active'));
+        b.classList.add('active');
+        level = parseInt(b.dataset.lvl);
+        if (level===1){ basket.speed = 8; spawnInterval = 60; }
+        if (level===2){ basket.speed = 7; spawnInterval = 50; }
+        if (level===3){ basket.speed = 6; spawnInterval = 40; }
+        resetGame();
+      });
+    });
+
+    // Iniciar
+    loop();
+  </script>
+</body>
+</html>
